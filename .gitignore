@@ -17,4 +17,8 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+desktop/node_modules/
+desktop/dist/
+desktop/web/
+desktop/*.exe
 

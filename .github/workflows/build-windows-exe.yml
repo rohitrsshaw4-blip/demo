@@ -1,0 +1,38 @@
+name: Build Windows .EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "desktop/**"
+      - "web/**"
+      - ".github/workflows/build-windows-exe.yml"
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build Windows NSIS Setup & Portable .exe
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Upload Windows .exe artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Super-Service-Windows-EXE
+          path: desktop/dist/*.exe
+          if-no-files-found: error
