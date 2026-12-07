@@ -1,0 +1,437 @@
+{
+  "entities": {
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Authenticated user session preferences and active organization pointer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "email": { "type": "string", "description": "Google account email address." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "activeOrgId": { "type": "string", "description": "Currently active organization ID." },
+        "portalMode": { "type": "string", "enum": ["admin", "staff", "guest"], "description": "Selected portal mode." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "email", "displayName", "activeOrgId", "portalMode", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Super Service organization profile and contact metadata.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "UID of the organization owner." },
+        "memberUids": { "type": "array", "description": "Bounded list of authorized member UIDs." },
+        "companyName": { "type": "string", "description": "Company display name." },
+        "tagline": { "type": "string", "description": "Service specialization subtitle." },
+        "registeredOffice": { "type": "string", "description": "Registered office address." },
+        "gstin": { "type": "string", "description": "GST identification number." },
+        "phone": { "type": "string", "description": "Official contact mobile number." },
+        "email": { "type": "string", "description": "Official contact email." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "companyName", "tagline", "registeredOffice", "gstin", "phone", "email", "createdAt", "updatedAt"]
+    },
+    "OrgMember": {
+      "title": "OrgMember",
+      "description": "Role-based access control and granular permission flags for an organization member.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "permStaff": { "type": "boolean" },
+        "permAttendance": { "type": "boolean" },
+        "permClients": { "type": "boolean" },
+        "permBookings": { "type": "boolean" },
+        "permDebts": { "type": "boolean" },
+        "permTasks": { "type": "boolean" },
+        "permBilling": { "type": "boolean" },
+        "permSettings": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "memberUid", "email", "displayName", "role", "permStaff", "permAttendance", "permClients", "permBookings", "permDebts", "permTasks", "permBilling", "permSettings", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Directory profile and permissions for Super Service personnel.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "zone": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "linkedUid": { "type": "string" },
+        "permStaff": { "type": "boolean" },
+        "permAttendance": { "type": "boolean" },
+        "permClients": { "type": "boolean" },
+        "permBookings": { "type": "boolean" },
+        "permDebts": { "type": "boolean" },
+        "permTasks": { "type": "boolean" },
+        "permBilling": { "type": "boolean" },
+        "permSettings": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "name", "phone", "email", "role", "zone", "isActive", "permStaff", "permAttendance", "permClients", "permBookings", "permDebts", "permTasks", "permBilling", "permSettings", "createdAt", "updatedAt"]
+    },
+    "StaffEnrollment": {
+      "title": "StaffEnrollment",
+      "description": "Admin-managed email allowlist and permission blueprint required for staff to access the Staff Portal.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "staffId": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string" },
+        "zone": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "permStaff": { "type": "boolean" },
+        "permAttendance": { "type": "boolean" },
+        "permClients": { "type": "boolean" },
+        "permBookings": { "type": "boolean" },
+        "permDebts": { "type": "boolean" },
+        "permTasks": { "type": "boolean" },
+        "permBilling": { "type": "boolean" },
+        "permSettings": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "staffId", "email", "name", "phone", "role", "zone", "isActive", "permStaff", "permAttendance", "permClients", "permBookings", "permDebts", "permTasks", "permBilling", "permSettings", "createdAt", "updatedAt"]
+    },
+    "StaffEnrollmentRequest": {
+      "title": "StaffEnrollmentRequest",
+      "description": "Self-submitted staff onboarding request awaiting Admin approval.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "requesterUid": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "requestedRole": { "type": "string" },
+        "zone": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "requesterUid", "email", "name", "phone", "requestedRole", "zone", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Staff check-in/out log with GPS coordinates for field personnel and monthly reports.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "staffUid": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "checkInTimeMs": { "type": "integer" },
+        "checkOutTimeMs": { "type": "integer" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationAccuracyMeters": { "type": "number" },
+        "addressLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["present", "late", "half_day", "field_visit"] },
+        "notes": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["pending_review", "approved", "edited", "flagged"] },
+        "reviewedBy": { "type": "string" },
+        "reviewedAtMs": { "type": "integer" },
+        "adminRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "staffId", "staffName", "staffUid", "dateKey", "monthKey", "checkInTimeMs", "latitude", "longitude", "locationAccuracyMeters", "addressLabel", "status", "createdAt", "updatedAt"]
+    },
+    "ClientProfile": {
+      "title": "ClientProfile",
+      "description": "External client account for communication and project status updates.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "companyName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "serviceCategory": { "type": "string" },
+        "projectStatus": { "type": "string", "enum": ["active", "onboarding", "on_hold", "completed"] },
+        "lastUpdateNote": { "type": "string" },
+        "lastContactedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "name", "companyName", "phone", "email", "address", "serviceCategory", "projectStatus", "createdAt", "updatedAt"]
+    },
+    "ClientUpdateLog": {
+      "title": "ClientUpdateLog",
+      "description": "External client communication and project status broadcast log.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "channel": { "type": "string", "enum": ["call", "email", "sms", "whatsapp", "site_visit"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "sentByUid": { "type": "string" },
+        "sentByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "clientId", "clientName", "channel", "subject", "message", "sentByUid", "sentByName", "createdAt", "updatedAt"]
+    },
+    "ServiceBooking": {
+      "title": "ServiceBooking",
+      "description": "Scheduled facility or debt management service booking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "requesterUid": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "serviceType": { "type": "string" },
+        "scheduledDateKey": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "location": { "type": "string" },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "estimatedAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "in_progress", "completed", "cancelled"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "clientName", "clientPhone", "serviceType", "scheduledDateKey", "timeSlot", "location", "estimatedAmount", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Inbound service request ticket with priority and assignment tracking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "requesterUid": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "requestCode": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "category": { "type": "string", "enum": ["facility_maintenance", "housekeeping", "security", "debt_recovery", "audit", "other"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "requestCode", "clientName", "clientPhone", "category", "title", "description", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceComplaint": {
+      "title": "ServiceComplaint",
+      "description": "Guest or client complaint regarding service work quality, delays, billing, or conduct.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "complaintCode": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "location": { "type": "string" },
+        "relatedReference": { "type": "string" },
+        "category": { "type": "string", "enum": ["work_quality", "delay", "staff_behavior", "billing_issue", "incomplete_work", "other"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "investigating", "action_taken", "resolved", "closed"] },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "complaintCode", "clientName", "clientPhone", "category", "severity", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "DebtCase": {
+      "title": "DebtCase",
+      "description": "Debt recovery case tracking principal, recovered balance, due dates, and follow-ups.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "caseCode": { "type": "string" },
+        "debtorName": { "type": "string" },
+        "debtorPhone": { "type": "string" },
+        "clientCreditorName": { "type": "string" },
+        "principalAmount": { "type": "number" },
+        "recoveredAmount": { "type": "number" },
+        "dueDateKey": { "type": "string" },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "priority": { "type": "string", "enum": ["normal", "high", "critical"] },
+        "status": { "type": "string", "enum": ["open", "in_follow_up", "promise_to_pay", "partial", "settled", "legal"] },
+        "lastFollowUpNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "caseCode", "debtorName", "debtorPhone", "clientCreditorName", "principalAmount", "recoveredAmount", "dueDateKey", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "WorkTask": {
+      "title": "WorkTask",
+      "description": "Scheduled operational task tied to the calendar and assigned staff.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDateKey": { "type": "string" },
+        "dueTime": { "type": "string" },
+        "category": { "type": "string", "enum": ["debt_visit", "facility_audit", "client_call", "billing", "admin"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "title", "dueDateKey", "dueTime", "category", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST-compliant billing invoice with integrated payment status tracking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "invoiceNumber": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientGstin": { "type": "string" },
+        "description": { "type": "string" },
+        "subtotalAmount": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueDateKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "sent", "partial", "paid", "overdue"] },
+        "paymentMethod": { "type": "string" },
+        "paymentReference": { "type": "string" },
+        "paidAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "invoiceNumber", "clientName", "description", "subtotalAmount", "gstPercent", "totalAmount", "paidAmount", "dueDateKey", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Recorded payment transaction linked to an invoice.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "invoiceId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "clientName": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["upi", "bank_transfer", "cash", "card", "cheque"] },
+        "referenceNumber": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "memberUids", "invoiceId", "invoiceNumber", "clientName", "amount", "method", "referenceNumber", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "User profile and active workspace selection."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Super Service organization profile and settings."
+    },
+    "/organizations/{orgId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/OrgMember" },
+      "description": "RBAC role and granular permissions for signed-in members."
+    },
+    "/organizations/{orgId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff directory and permission matrix."
+    },
+    "/organizations/{orgId}/enrollments/{enrollmentEmail}": {
+      "schema": { "$ref": "#/entities/StaffEnrollment" },
+      "description": "Admin-enrolled staff email authorization records for Staff Portal access."
+    },
+    "/organizations/{orgId}/enrollmentRequests/{enrollmentEmail}": {
+      "schema": { "$ref": "#/entities/StaffEnrollmentRequest" },
+      "description": "Self-submitted staff enrollment requests pending Admin approval."
+    },
+    "/organizations/{orgId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Staff attendance logs with GPS coordinates and monthly summaries."
+    },
+    "/organizations/{orgId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientProfile" },
+      "description": "Client directory and project status."
+    },
+    "/organizations/{orgId}/clientUpdates/{updateId}": {
+      "schema": { "$ref": "#/entities/ClientUpdateLog" },
+      "description": "Client external communication and status update logs."
+    },
+    "/organizations/{orgId}/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/ServiceBooking" },
+      "description": "Service booking appointments."
+    },
+    "/organizations/{orgId}/serviceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Client and facility service request tickets."
+    },
+    "/organizations/{orgId}/serviceComplaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/ServiceComplaint" },
+      "description": "Guest and client service work complaints and resolution tracking."
+    },
+    "/organizations/{orgId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtCase" },
+      "description": "Debt recovery cases and follow-up tracking."
+    },
+    "/organizations/{orgId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkTask" },
+      "description": "Calendar-linked operational tasks."
+    },
+    "/organizations/{orgId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "GST invoices for Super Service billing."
+    },
+    "/organizations/{orgId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Processed payment records for invoices."
+    }
+  }
+}

@@ -1,0 +1,929 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
+    function isCanonicalOrg(orgId) {
+      return orgId == 'super_service_kolkata';
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() > 0;
+    }
+
+    function isSuperAdmin() {
+      return hasVerifiedEmail() &&
+        request.auth.token.email.lower() == 'superservice.kolkata@gmail.com';
+    }
+
+    function enrollmentPath(orgId, emailLower) {
+      return /databases/$(database)/documents/organizations/$(orgId)/enrollments/$(emailLower);
+    }
+
+    function isEnrolledActiveStaff(orgId) {
+      return isCanonicalOrg(orgId) &&
+        hasVerifiedEmail() &&
+        exists(enrollmentPath(orgId, request.auth.token.email.lower())) &&
+        get(enrollmentPath(orgId, request.auth.token.email.lower())).data.isActive == true;
+    }
+
+    function isOrgMember(orgId) {
+      return isCanonicalOrg(orgId) && (
+        isSuperAdmin() ||
+        isEnrolledActiveStaff(orgId)
+      );
+    }
+
+    function isOrgAdmin(orgId) {
+      return isCanonicalOrg(orgId) && isSuperAdmin();
+    }
+
+    function hasOrgPerm(orgId, permField) {
+      return isOrgAdmin(orgId) || (
+        isEnrolledActiveStaff(orgId) &&
+        get(enrollmentPath(orgId, request.auth.token.email.lower())).data[permField] == true
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidMemberUids(listVal, expectedOwnerUid) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 25 &&
+        listVal[0] is string &&
+        expectedOwnerUid in listVal;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserSession(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'activeOrgId', 'portalMode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'email', 'displayName', 'activeOrgId', 'portalMode', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.activeOrgId is string && isCanonicalOrg(data.activeOrgId) &&
+        data.portalMode in ['admin', 'staff', 'guest'] &&
+        (data.portalMode in ['staff', 'guest'] || isSuperAdmin()) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrganization(data, orgId) {
+      return data.keys().hasAll(['ownerUid', 'memberUids', 'companyName', 'tagline', 'registeredOffice', 'gstin', 'phone', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'memberUids', 'companyName', 'tagline', 'registeredOffice', 'gstin', 'phone', 'email', 'createdAt', 'updatedAt']) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.tagline is string && data.tagline.size() <= 160 &&
+        data.registeredOffice is string && data.registeredOffice.size() <= 250 &&
+        data.gstin is string && data.gstin.size() <= 32 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 160 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffEnrollment(data, orgId, emailKey) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'staffId', 'email', 'name', 'phone', 'role', 'zone', 'isActive',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'staffId', 'email', 'name', 'phone', 'role', 'zone', 'isActive',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.staffId is string && isValidId(data.staffId) &&
+        data.email is string && data.email == emailKey && data.email != 'superservice.kolkata@gmail.com' &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 80 && data.role.lower() != 'admin' &&
+        data.zone is string && data.zone.size() <= 100 &&
+        data.isActive is bool &&
+        data.permStaff is bool &&
+        data.permAttendance is bool &&
+        data.permClients is bool &&
+        data.permBookings is bool &&
+        data.permDebts is bool &&
+        data.permTasks is bool &&
+        data.permBilling is bool &&
+        data.permSettings is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffEnrollmentRequest(data, orgId, emailKey) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'requesterUid', 'email', 'name', 'phone',
+          'requestedRole', 'zone', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'requesterUid', 'email', 'name', 'phone',
+          'requestedRole', 'zone', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
+        data.email is string && data.email == emailKey && data.email != 'superservice.kolkata@gmail.com' &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        data.requestedRole is string && data.requestedRole.size() >= 1 && data.requestedRole.size() <= 80 && data.requestedRole.lower() != 'admin' &&
+        data.zone is string && data.zone.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrgMember(data, orgId, memberUid) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'memberUid', 'email', 'displayName', 'role',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'memberUid', 'email', 'displayName', 'role',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.memberUid is string && data.memberUid == memberUid &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'staff'] &&
+        data.permStaff is bool &&
+        data.permAttendance is bool &&
+        data.permClients is bool &&
+        data.permBookings is bool &&
+        data.permDebts is bool &&
+        data.permTasks is bool &&
+        data.permBilling is bool &&
+        data.permSettings is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function matchesEnrollmentPerms(data, orgId, emailLower) {
+      return get(enrollmentPath(orgId, emailLower)).data.permStaff == data.permStaff &&
+        get(enrollmentPath(orgId, emailLower)).data.permAttendance == data.permAttendance &&
+        get(enrollmentPath(orgId, emailLower)).data.permClients == data.permClients &&
+        get(enrollmentPath(orgId, emailLower)).data.permBookings == data.permBookings &&
+        get(enrollmentPath(orgId, emailLower)).data.permDebts == data.permDebts &&
+        get(enrollmentPath(orgId, emailLower)).data.permTasks == data.permTasks &&
+        get(enrollmentPath(orgId, emailLower)).data.permBilling == data.permBilling &&
+        get(enrollmentPath(orgId, emailLower)).data.permSettings == data.permSettings;
+    }
+
+    function isValidStaffMember(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'name', 'phone', 'email', 'role', 'zone', 'isActive',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'name', 'phone', 'email', 'role', 'zone', 'isActive', 'linkedUid',
+          'permStaff', 'permAttendance', 'permClients', 'permBookings',
+          'permDebts', 'permTasks', 'permBilling', 'permSettings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 80 &&
+        data.zone is string && data.zone.size() <= 100 &&
+        data.isActive is bool &&
+        isOptionalString(data, 'linkedUid', 128) &&
+        data.permStaff is bool &&
+        data.permAttendance is bool &&
+        data.permClients is bool &&
+        data.permBookings is bool &&
+        data.permDebts is bool &&
+        data.permTasks is bool &&
+        data.permBilling is bool &&
+        data.permSettings is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendanceRecord(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'staffId', 'staffName', 'staffUid', 'dateKey', 'monthKey',
+          'checkInTimeMs', 'latitude', 'longitude', 'locationAccuracyMeters', 'addressLabel',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'staffId', 'staffName', 'staffUid', 'dateKey', 'monthKey',
+          'checkInTimeMs', 'checkOutTimeMs', 'latitude', 'longitude', 'locationAccuracyMeters',
+          'addressLabel', 'status', 'notes',
+          'reviewStatus', 'reviewedBy', 'reviewedAtMs', 'adminRemarks',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.staffId is string && data.staffId.size() <= 128 &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+        data.staffUid is string && data.staffUid.size() <= 128 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.monthKey is string && data.monthKey.size() == 7 &&
+        data.checkInTimeMs is int && data.checkInTimeMs >= 0 &&
+        (!('checkOutTimeMs' in data) || (data.checkOutTimeMs is int && data.checkOutTimeMs >= 0)) &&
+        data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+        data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+        data.locationAccuracyMeters is number && data.locationAccuracyMeters >= 0.0 &&
+        data.addressLabel is string && data.addressLabel.size() <= 240 &&
+        data.status in ['present', 'late', 'half_day', 'field_visit'] &&
+        isOptionalString(data, 'notes', 500) &&
+        (!('reviewStatus' in data) || data.reviewStatus in ['pending_review', 'approved', 'edited', 'flagged']) &&
+        isOptionalString(data, 'reviewedBy', 200) &&
+        (!('reviewedAtMs' in data) || (data.reviewedAtMs is int && data.reviewedAtMs >= 0)) &&
+        isOptionalString(data, 'adminRemarks', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClientProfile(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'name', 'companyName', 'phone', 'email',
+          'address', 'serviceCategory', 'projectStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'name', 'companyName', 'phone', 'email',
+          'address', 'serviceCategory', 'projectStatus', 'lastUpdateNote', 'lastContactedAtMs',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.companyName is string && data.companyName.size() <= 140 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.address is string && data.address.size() <= 240 &&
+        data.serviceCategory is string && data.serviceCategory.size() <= 100 &&
+        data.projectStatus in ['active', 'onboarding', 'on_hold', 'completed'] &&
+        isOptionalString(data, 'lastUpdateNote', 500) &&
+        (!('lastContactedAtMs' in data) || (data.lastContactedAtMs is int && data.lastContactedAtMs >= 0)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClientUpdateLog(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'clientId', 'clientName', 'channel', 'subject', 'message',
+          'sentByUid', 'sentByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'clientId', 'clientName', 'channel', 'subject', 'message',
+          'sentByUid', 'sentByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.clientId is string && isValidId(data.clientId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.channel in ['call', 'email', 'sms', 'whatsapp', 'site_visit'] &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.sentByUid is string && data.sentByUid.size() <= 128 &&
+        data.sentByName is string && data.sentByName.size() <= 120 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceBooking(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'clientName', 'clientPhone', 'serviceType',
+          'scheduledDateKey', 'timeSlot', 'location', 'estimatedAmount', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'requesterUid', 'requesterEmail',
+          'clientName', 'clientPhone', 'serviceType',
+          'scheduledDateKey', 'timeSlot', 'location', 'assignedStaffId', 'assignedStaffName',
+          'estimatedAmount', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        isOptionalString(data, 'requesterUid', 128) &&
+        isOptionalString(data, 'requesterEmail', 200) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.clientPhone is string && data.clientPhone.size() >= 3 && data.clientPhone.size() <= 30 &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 120 &&
+        data.scheduledDateKey is string && data.scheduledDateKey.size() == 10 &&
+        data.timeSlot is string && data.timeSlot.size() <= 40 &&
+        data.location is string && data.location.size() <= 240 &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'assignedStaffName', 120) &&
+        data.estimatedAmount is number && data.estimatedAmount >= 0.0 &&
+        data.status in ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceRequest(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'requestCode', 'clientName', 'clientPhone',
+          'category', 'title', 'description', 'priority', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'requesterUid', 'requesterEmail',
+          'requestCode', 'clientName', 'clientPhone',
+          'category', 'title', 'description', 'priority', 'status',
+          'assignedStaffId', 'assignedStaffName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        isOptionalString(data, 'requesterUid', 128) &&
+        isOptionalString(data, 'requesterEmail', 200) &&
+        data.requestCode is string && data.requestCode.size() >= 1 && data.requestCode.size() <= 40 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.clientPhone is string && data.clientPhone.size() >= 3 && data.clientPhone.size() <= 30 &&
+        data.category in ['facility_maintenance', 'housekeeping', 'security', 'debt_recovery', 'audit', 'other'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['open', 'assigned', 'in_progress', 'resolved', 'closed'] &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'assignedStaffName', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceComplaint(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'complaintCode', 'clientName', 'clientPhone',
+          'category', 'severity', 'subject', 'description', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'complaintCode', 'requesterUid', 'requesterEmail',
+          'clientName', 'clientPhone', 'location', 'relatedReference',
+          'category', 'severity', 'subject', 'description', 'status',
+          'assignedStaffId', 'assignedStaffName', 'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.complaintCode is string && data.complaintCode.size() >= 1 && data.complaintCode.size() <= 40 &&
+        isOptionalString(data, 'requesterUid', 128) &&
+        isOptionalString(data, 'requesterEmail', 200) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.clientPhone is string && data.clientPhone.size() >= 3 && data.clientPhone.size() <= 30 &&
+        isOptionalString(data, 'location', 240) &&
+        isOptionalString(data, 'relatedReference', 80) &&
+        data.category in ['work_quality', 'delay', 'staff_behavior', 'billing_issue', 'incomplete_work', 'other'] &&
+        data.severity in ['low', 'medium', 'high', 'urgent'] &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        data.status in ['open', 'investigating', 'action_taken', 'resolved', 'closed'] &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'assignedStaffName', 120) &&
+        isOptionalString(data, 'resolutionNote', 600) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDebtCase(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'caseCode', 'debtorName', 'debtorPhone',
+          'clientCreditorName', 'principalAmount', 'recoveredAmount', 'dueDateKey',
+          'priority', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'caseCode', 'debtorName', 'debtorPhone',
+          'clientCreditorName', 'principalAmount', 'recoveredAmount', 'dueDateKey',
+          'assignedStaffId', 'assignedStaffName', 'priority', 'status', 'lastFollowUpNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.caseCode is string && data.caseCode.size() >= 1 && data.caseCode.size() <= 40 &&
+        data.debtorName is string && data.debtorName.size() >= 1 && data.debtorName.size() <= 120 &&
+        data.debtorPhone is string && data.debtorPhone.size() >= 3 && data.debtorPhone.size() <= 30 &&
+        data.clientCreditorName is string && data.clientCreditorName.size() >= 1 && data.clientCreditorName.size() <= 120 &&
+        data.principalAmount is number && data.principalAmount >= 0.0 &&
+        data.recoveredAmount is number && data.recoveredAmount >= 0.0 &&
+        data.dueDateKey is string && data.dueDateKey.size() == 10 &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'assignedStaffName', 120) &&
+        data.priority in ['normal', 'high', 'critical'] &&
+        data.status in ['open', 'in_follow_up', 'promise_to_pay', 'partial', 'settled', 'legal'] &&
+        isOptionalString(data, 'lastFollowUpNote', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkTask(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'title', 'dueDateKey', 'dueTime',
+          'category', 'priority', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'title', 'description', 'dueDateKey', 'dueTime',
+          'category', 'priority', 'assignedStaffId', 'assignedStaffName', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptionalString(data, 'description', 600) &&
+        data.dueDateKey is string && data.dueDateKey.size() == 10 &&
+        data.dueTime is string && data.dueTime.size() <= 20 &&
+        data.category in ['debt_visit', 'facility_audit', 'client_call', 'billing', 'admin'] &&
+        data.priority in ['low', 'medium', 'high'] &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'assignedStaffName', 120) &&
+        data.status in ['todo', 'in_progress', 'done'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvoice(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'invoiceNumber', 'clientName', 'description',
+          'subtotalAmount', 'gstPercent', 'totalAmount', 'paidAmount', 'dueDateKey',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'invoiceNumber', 'clientName', 'clientGstin', 'description',
+          'subtotalAmount', 'gstPercent', 'totalAmount', 'paidAmount', 'dueDateKey',
+          'status', 'paymentMethod', 'paymentReference', 'paidAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 50 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        isOptionalString(data, 'clientGstin', 32) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+        data.subtotalAmount is number && data.subtotalAmount >= 0.0 &&
+        data.gstPercent is number && data.gstPercent >= 0.0 && data.gstPercent <= 100.0 &&
+        data.totalAmount is number && data.totalAmount >= 0.0 &&
+        data.paidAmount is number && data.paidAmount >= 0.0 &&
+        data.dueDateKey is string && data.dueDateKey.size() == 10 &&
+        data.status in ['draft', 'sent', 'partial', 'paid', 'overdue'] &&
+        isOptionalString(data, 'paymentMethod', 40) &&
+        isOptionalString(data, 'paymentReference', 120) &&
+        (!('paidAtMs' in data) || (data.paidAtMs is int && data.paidAtMs >= 0)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentRecord(data, orgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'memberUids', 'invoiceId', 'invoiceNumber', 'clientName',
+          'amount', 'method', 'referenceNumber', 'recordedByUid', 'recordedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'invoiceId', 'invoiceNumber', 'clientName',
+          'amount', 'method', 'referenceNumber', 'recordedByUid', 'recordedByName',
+          'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid == orgId &&
+        isValidMemberUids(data.memberUids, orgId) &&
+        data.invoiceId is string && isValidId(data.invoiceId) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 50 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.amount is number && data.amount > 0.0 &&
+        data.method in ['upi', 'bank_transfer', 'cash', 'card', 'cheque'] &&
+        data.referenceNumber is string && data.referenceNumber.size() <= 120 &&
+        data.recordedByUid is string && data.recordedByUid.size() <= 128 &&
+        data.recordedByName is string && data.recordedByName.size() <= 120 &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. User Sessions
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserSession(incoming(), userId);
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserSession(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 5. Organizations & Subcollections
+    match /organizations/{orgId} {
+      allow get: if isCanonicalOrg(orgId) && isOrgMember(orgId);
+      allow list: if isSuperAdmin();
+      allow create: if isCanonicalOrg(orgId) && isSuperAdmin() &&
+        isValidOrganization(incoming(), orgId) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isCanonicalOrg(orgId) && isSuperAdmin() &&
+        isValidOrganization(incoming(), orgId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isCanonicalOrg(orgId) && isSuperAdmin();
+
+      match /enrollments/{enrollmentEmail} {
+        allow get: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) &&
+          (isSuperAdmin() || (hasVerifiedEmail() && request.auth.token.email.lower() == enrollmentEmail));
+        allow list: if isCanonicalOrg(orgId) &&
+          (isSuperAdmin() || (hasVerifiedEmail() && resource.data.email == request.auth.token.email.lower()));
+        allow create: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) && isSuperAdmin() &&
+          isValidStaffEnrollment(incoming(), orgId, enrollmentEmail);
+        allow update: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) && isSuperAdmin() &&
+          isValidStaffEnrollment(incoming(), orgId, enrollmentEmail) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) && isSuperAdmin();
+      }
+
+      match /enrollmentRequests/{enrollmentEmail} {
+        allow get: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) &&
+          (isSuperAdmin() || (hasVerifiedEmail() && request.auth.token.email.lower() == enrollmentEmail));
+        allow list: if isCanonicalOrg(orgId) &&
+          (isSuperAdmin() || (hasVerifiedEmail() && resource.data.requesterUid == request.auth.uid));
+        allow create: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) &&
+          hasVerifiedEmail() && !isSuperAdmin() &&
+          request.auth.token.email.lower() == enrollmentEmail &&
+          isValidStaffEnrollmentRequest(incoming(), orgId, enrollmentEmail) &&
+          incoming().requesterUid == request.auth.uid &&
+          incoming().status == 'pending';
+        allow update: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) &&
+          isValidStaffEnrollmentRequest(incoming(), orgId, enrollmentEmail) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().requesterUid == existing().requesterUid &&
+          incoming().email == existing().email &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isSuperAdmin() ||
+            (
+              hasVerifiedEmail() && !isSuperAdmin() &&
+              request.auth.token.email.lower() == enrollmentEmail &&
+              incoming().status == 'pending'
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidEmailKey(enrollmentEmail) &&
+          (isSuperAdmin() || (hasVerifiedEmail() && request.auth.token.email.lower() == enrollmentEmail));
+      }
+
+      match /members/{memberUid} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(memberUid) &&
+          (isSuperAdmin() || (request.auth.uid == memberUid && isEnrolledActiveStaff(orgId)));
+        allow list: if isCanonicalOrg(orgId) &&
+          (isSuperAdmin() || (isEnrolledActiveStaff(orgId) && resource.data.memberUid == request.auth.uid));
+        allow create: if isCanonicalOrg(orgId) && isValidId(memberUid) &&
+          isValidOrgMember(incoming(), orgId, memberUid) &&
+          (
+            isSuperAdmin() ||
+            (
+              request.auth.uid == memberUid &&
+              isEnrolledActiveStaff(orgId) &&
+              incoming().role == 'staff' &&
+              incoming().email == request.auth.token.email.lower() &&
+              matchesEnrollmentPerms(incoming(), orgId, request.auth.token.email.lower())
+            )
+          );
+        allow update: if isCanonicalOrg(orgId) && isValidId(memberUid) &&
+          isValidOrgMember(incoming(), orgId, memberUid) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().memberUid == existing().memberUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isSuperAdmin() ||
+            (
+              request.auth.uid == memberUid &&
+              isEnrolledActiveStaff(orgId) &&
+              incoming().role == 'staff' &&
+              incoming().email == request.auth.token.email.lower() &&
+              matchesEnrollmentPerms(incoming(), orgId, request.auth.token.email.lower())
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(memberUid) && isSuperAdmin();
+      }
+
+      match /staff/{staffId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(staffId) && (
+          isOrgAdmin(orgId) ||
+          (isEnrolledActiveStaff(orgId) && existing().email == request.auth.token.email.lower())
+        );
+        allow list: if isCanonicalOrg(orgId) && (
+          isOrgAdmin(orgId) ||
+          (isEnrolledActiveStaff(orgId) && resource.data.email == request.auth.token.email.lower())
+        );
+        allow create: if isCanonicalOrg(orgId) && isValidId(staffId) &&
+          isSuperAdmin() &&
+          isValidStaffMember(incoming(), orgId);
+        allow update: if isCanonicalOrg(orgId) && isValidId(staffId) &&
+          isSuperAdmin() &&
+          isValidStaffMember(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isCanonicalOrg(orgId) && isValidId(staffId) && isSuperAdmin();
+      }
+
+      match /attendance/{recordId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(recordId) && (
+          isOrgAdmin(orgId) ||
+          (hasOrgPerm(orgId, 'permAttendance') && existing().staffUid == request.auth.uid)
+        );
+        allow list: if isCanonicalOrg(orgId) && (
+          isOrgAdmin(orgId) ||
+          (hasOrgPerm(orgId, 'permAttendance') && resource.data.staffUid == request.auth.uid)
+        );
+        allow create: if isCanonicalOrg(orgId) && isValidId(recordId) &&
+          isValidAttendanceRecord(incoming(), orgId) && (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permAttendance') &&
+              incoming().staffUid == request.auth.uid &&
+              (!('reviewStatus' in incoming()) || incoming().reviewStatus == 'pending_review') &&
+              (!('reviewedBy' in incoming()) || incoming().reviewedBy == '') &&
+              (!('reviewedAtMs' in incoming()) || incoming().reviewedAtMs == 0) &&
+              (!('adminRemarks' in incoming()) || incoming().adminRemarks == '')
+            )
+          );
+        allow update: if isCanonicalOrg(orgId) && isValidId(recordId) &&
+          isValidAttendanceRecord(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permAttendance') &&
+              existing().staffUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['checkOutTimeMs', 'notes', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(recordId) && isOrgAdmin(orgId);
+      }
+
+      match /clients/{clientId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(clientId) && hasOrgPerm(orgId, 'permClients');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permClients');
+        allow create: if isCanonicalOrg(orgId) && isValidId(clientId) &&
+          isValidClientProfile(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permClients');
+        allow update: if isCanonicalOrg(orgId) && isValidId(clientId) &&
+          isValidClientProfile(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permClients') &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['projectStatus', 'lastUpdateNote', 'lastContactedAtMs', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(clientId) && isOrgAdmin(orgId);
+      }
+
+      match /clientUpdates/{updateId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(updateId) && hasOrgPerm(orgId, 'permClients');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permClients');
+        allow create: if isCanonicalOrg(orgId) && isValidId(updateId) &&
+          isValidClientUpdateLog(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permClients') &&
+          incoming().sentByUid == request.auth.uid;
+        allow update: if isCanonicalOrg(orgId) && isValidId(updateId) &&
+          isValidClientUpdateLog(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isOrgAdmin(orgId);
+        allow delete: if isCanonicalOrg(orgId) && isValidId(updateId) && isOrgAdmin(orgId);
+      }
+
+      match /bookings/{bookingId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(bookingId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && existing().requesterUid == request.auth.uid)
+        );
+        allow list: if isCanonicalOrg(orgId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && resource.data.requesterUid == request.auth.uid)
+        );
+        allow create: if isCanonicalOrg(orgId) && isValidId(bookingId) &&
+          isValidServiceBooking(incoming(), orgId) && (
+            hasOrgPerm(orgId, 'permBookings') ||
+            (
+              hasVerifiedEmail() &&
+              'requesterUid' in incoming() &&
+              incoming().requesterUid == request.auth.uid &&
+              incoming().status == 'pending' &&
+              request.auth.uid in incoming().memberUids
+            )
+          );
+        allow update: if isCanonicalOrg(orgId) && isValidId(bookingId) &&
+          isValidServiceBooking(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permBookings') &&
+              !(existing().status in ['completed', 'cancelled']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedStaffId', 'assignedStaffName', 'notes', 'updatedAt'])
+            ) ||
+            (
+              hasVerifiedEmail() &&
+              'requesterUid' in existing() &&
+              existing().requesterUid == request.auth.uid &&
+              existing().status == 'pending' &&
+              incoming().status == 'cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(bookingId) && isOrgAdmin(orgId);
+      }
+
+      match /serviceRequests/{requestId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(requestId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && existing().requesterUid == request.auth.uid)
+        );
+        allow list: if isCanonicalOrg(orgId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && resource.data.requesterUid == request.auth.uid)
+        );
+        allow create: if isCanonicalOrg(orgId) && isValidId(requestId) &&
+          isValidServiceRequest(incoming(), orgId) && (
+            hasOrgPerm(orgId, 'permBookings') ||
+            (
+              hasVerifiedEmail() &&
+              'requesterUid' in incoming() &&
+              incoming().requesterUid == request.auth.uid &&
+              incoming().status == 'open' &&
+              request.auth.uid in incoming().memberUids
+            )
+          );
+        allow update: if isCanonicalOrg(orgId) && isValidId(requestId) &&
+          isValidServiceRequest(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permBookings') &&
+              !(existing().status in ['resolved', 'closed']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'assignedStaffId', 'assignedStaffName', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(requestId) && isOrgAdmin(orgId);
+      }
+
+      match /serviceComplaints/{complaintId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(complaintId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && existing().requesterUid == request.auth.uid)
+        );
+        allow list: if isCanonicalOrg(orgId) && (
+          hasOrgPerm(orgId, 'permBookings') ||
+          (hasVerifiedEmail() && resource.data.requesterUid == request.auth.uid)
+        );
+        allow create: if isCanonicalOrg(orgId) && isValidId(complaintId) &&
+          isValidServiceComplaint(incoming(), orgId) && (
+            hasOrgPerm(orgId, 'permBookings') ||
+            (
+              hasVerifiedEmail() &&
+              'requesterUid' in incoming() &&
+              incoming().requesterUid == request.auth.uid &&
+              incoming().status == 'open' &&
+              request.auth.uid in incoming().memberUids
+            )
+          );
+        allow update: if isCanonicalOrg(orgId) && isValidId(complaintId) &&
+          isValidServiceComplaint(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permBookings') &&
+              !(existing().status in ['resolved', 'closed']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'assignedStaffId', 'assignedStaffName', 'resolutionNote', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(complaintId) && isOrgAdmin(orgId);
+      }
+
+      match /debts/{debtId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(debtId) && hasOrgPerm(orgId, 'permDebts');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permDebts');
+        allow create: if isCanonicalOrg(orgId) && isValidId(debtId) &&
+          isValidDebtCase(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permDebts');
+        allow update: if isCanonicalOrg(orgId) && isValidId(debtId) &&
+          isValidDebtCase(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permDebts') &&
+              existing().status != 'settled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['recoveredAmount', 'status', 'lastFollowUpNote', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(debtId) && isOrgAdmin(orgId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(taskId) && hasOrgPerm(orgId, 'permTasks');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permTasks');
+        allow create: if isCanonicalOrg(orgId) && isValidId(taskId) &&
+          isValidWorkTask(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permTasks');
+        allow update: if isCanonicalOrg(orgId) && isValidId(taskId) &&
+          isValidWorkTask(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permTasks') &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'description', 'dueDateKey', 'dueTime', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(taskId) && isOrgAdmin(orgId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(invoiceId) && hasOrgPerm(orgId, 'permBilling');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permBilling');
+        allow create: if isCanonicalOrg(orgId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permBilling');
+        allow update: if isCanonicalOrg(orgId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isOrgAdmin(orgId) ||
+            (
+              hasOrgPerm(orgId, 'permBilling') &&
+              existing().status != 'paid' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'status', 'paymentMethod', 'paymentReference', 'paidAtMs', 'updatedAt'])
+            )
+          );
+        allow delete: if isCanonicalOrg(orgId) && isValidId(invoiceId) && isOrgAdmin(orgId);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isCanonicalOrg(orgId) && isValidId(paymentId) && hasOrgPerm(orgId, 'permBilling');
+        allow list: if isCanonicalOrg(orgId) && hasOrgPerm(orgId, 'permBilling');
+        allow create: if isCanonicalOrg(orgId) && isValidId(paymentId) &&
+          isValidPaymentRecord(incoming(), orgId) &&
+          hasOrgPerm(orgId, 'permBilling') &&
+          incoming().recordedByUid == request.auth.uid &&
+          exists(/databases/$(database)/documents/organizations/$(orgId)/invoices/$(incoming().invoiceId));
+        allow update: if isCanonicalOrg(orgId) && isValidId(paymentId) &&
+          isValidPaymentRecord(incoming(), orgId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isOrgAdmin(orgId);
+        allow delete: if isCanonicalOrg(orgId) && isValidId(paymentId) && isOrgAdmin(orgId);
+      }
+    }
+  }
+}

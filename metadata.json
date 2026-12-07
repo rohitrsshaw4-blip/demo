@@ -1,0 +1,6 @@
+{
+  "name": "Super Service",
+  "description": "Debt and facility management app for Super Service (Kolkata) featuring staff GPS attendance and monthly reports, role-based admin/staff permissions, client communication, service booking, task calendar, debt recovery tracking, and dashboard billing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

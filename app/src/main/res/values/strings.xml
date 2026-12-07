@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Super Service</string>
+    <string name="cd_company_logo">Super Service Logo</string>
+    <string name="auth_welcome_title">Super Service Operations</string>
+    <string name="auth_welcome_subtitle">Unified debt recovery, facility management, GPS field attendance &amp; billing</string>
+    <string name="select_login_portal">Select Login Portal</string>
+    <string name="portal_admin">Admin Only</string>
+    <string name="portal_staff">Staff Login</string>
+    <string name="portal_guest">Guest Self-Login</string>
+    <string name="admin_portal_note">Admin Portal is restricted exclusively to superservice.kolkata@gmail.com. All organization data is protected by role-based access control.</string>
+    <string name="staff_portal_note">Staff can log in directly with Google (no login restriction) or submit self-enrollment for Admin approval to mark GPS attendance and access assigned modules.</string>
+    <string name="guest_portal_note">Guests &amp; clients can log in themselves with Google to book services, raise a service request, or lodge and track work complaints.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="signing_in_label">Signing in…</string>
+    <string name="login_tab_label">Login</string>
+    <string name="registration_tab_label">Staff Registration</string>
+    <string name="new_staff_register_cta">New Staff? Register for Approval</string>
+    <string name="back_to_login_cta">Already Admin or Enrolled? Back to Login</string>
+    <string name="register_with_google">Verify Google &amp; Register</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_staff">Staff &amp; GPS</string>
+    <string name="nav_operations">Operations</string>
+    <string name="nav_clients_billing">Clients &amp; Pay</string>
+    <string name="nav_admin">Admin</string>
+    <string name="sign_out">Sign Out</string>
+</resources>
